@@ -101,6 +101,8 @@ const ClubRow = styled.div`
     display: flex;
     justify-content: space-between;
     align-items: center;
+    flex-wrap: wrap;
+    gap: 0.4rem 1rem;
     padding: 0.6rem 0.8rem;
     border-bottom: 1px solid rgba(255, 255, 255, 0.05);
 `;
@@ -164,6 +166,7 @@ const AppNotes = styled.div`
 
 const AppActions = styled.div`
     display: flex;
+    flex-wrap: wrap;
     gap: 0.5rem;
 `;
 
@@ -398,7 +401,9 @@ const AdminDashboard = () => {
                 apiRequest('/admin/users'),
                 apiRequest('/admin/clubs'),
                 apiRequest('/admin/dashboard'),
-                apiRequest('/admin/club-applications'),
+                // Not essential: a failure here (for instance a frontend that is
+                // ahead of the backend) must not blank the rest of the dashboard.
+                apiRequest('/admin/club-applications').catch(() => []),
             ]);
             setUsers(usersData);
             setClubs(clubsData);
@@ -482,20 +487,27 @@ const AdminDashboard = () => {
         }
     };
 
-    // Approving makes the club public and its applicant the coach; rejecting
-    // keeps it private and tells the applicant. The row leaves the list at once
-    // and comes back if the server says no.
-    const reviewClub = async (app, action) => {
-        if (action === 'reject' && !window.confirm(`Reject "${app.name}"? ${app.applicant_name} will be told by email and can apply again.`)) {
+    // Approving lists the club publicly (its applicant is already the coach and
+    // may have filled it in); rejecting keeps it private and tells the applicant.
+    // The row updates at once and goes back if the server says no. `target` is a
+    // queue row or a club from the Clubs list.
+    const reviewClub = async (target, action) => {
+        if (action === 'reject' && !window.confirm(
+            `Reject "${target.name}"? It stays private. ${target.applicant_name || 'The applicant'} keeps their account and what they've added, and is told by email.`
+        )) {
             return;
         }
-        const previous = applications;
-        setApplications(prev => prev.filter(a => a.id !== app.id));
+        const previousApps = applications;
+        const previousClubs = clubs;
+        const status = action === 'approve' ? 'approved' : 'rejected';
+        setApplications(prev => prev.filter(a => a.id !== target.id));
+        setClubs(prev => prev.map(c => c.id === target.id ? { ...c, status } : c));
         try {
-            await apiRequest(`/admin/clubs/${app.id}/${action}`, { method: 'PUT' });
+            await apiRequest(`/admin/clubs/${target.id}/${action}`, { method: 'PUT' });
             fetchData();
         } catch (err) {
-            setApplications(previous);
+            setApplications(previousApps);
+            setClubs(previousClubs);
             alert(err.message || `Could not ${action} the club`);
         }
     };
@@ -521,6 +533,8 @@ const AdminDashboard = () => {
     if (loading) return <EmptyState>Loading...</EmptyState>;
 
     const getUserCountForClub = (clubId) => users.filter(u => u.club_id === clubId).length;
+    // Who the applicant has already put in their club, not counting themself.
+    const addedByApplicant = (app) => users.filter(u => u.club_id === app.id && u.id !== app.applicant_id).length;
 
     // Newest of the two timestamps: last_seen_at is missing for users who
     // haven't hit the API since the field was introduced.
@@ -560,6 +574,7 @@ const AdminDashboard = () => {
                                 <AppMeta>
                                     {app.applicant_name} &middot; {app.applicant_email}
                                     {app.applied_at && <> &middot; applied {new Date(app.applied_at).toLocaleDateString()}</>}
+                                    {addedByApplicant(app) > 0 && <> &middot; {addedByApplicant(app)} {addedByApplicant(app) === 1 ? 'member' : 'members'} added so far</>}
                                 </AppMeta>
                             </div>
                             <AppActions>
@@ -576,7 +591,8 @@ const AdminDashboard = () => {
                 ))}
                 {applications.length > 0 && (
                     <MergeDesc style={{ marginTop: '0.8rem' }}>
-                        Approving lists the club publicly and makes the applicant its coach.
+                        The applicant is already the coach and can use the club. Approving lists it publicly,
+                        so others can find and join it and its TV slideshow link works.
                     </MergeDesc>
                 )}
             </Card>
@@ -656,16 +672,36 @@ const AdminDashboard = () => {
                 </SectionHeader>
                 {clubs.map(club => (
                     <ClubRow key={club.id}>
-                        <div>
+                        <div style={{ flex: '1 1 12rem', minWidth: 0 }}>
                             <ClubName>{club.name}</ClubName>
                             {club.status && club.status !== 'approved' && (
                                 <StatusChip $rejected={club.status === 'rejected'}>{club.status}</StatusChip>
                             )}
                             <ClubCount>({getUserCountForClub(club.id)} members)</ClubCount>
                         </div>
-                        <DeleteBtn onClick={() => deleteClub(club.id)} title="Delete club">
-                            <FiTrash2 size={14} />
-                        </DeleteBtn>
+                        <AppActions style={{ alignItems: 'center' }}>
+                            {club.status === 'pending' && applications.some(a => a.id === club.id) && (
+                                <>
+                                    <ApproveBtn onClick={() => reviewClub(club, 'approve')}>
+                                        <FiCheck size={14} /> Approve
+                                    </ApproveBtn>
+                                    <RejectBtn onClick={() => reviewClub(club, 'reject')}>
+                                        <FiX size={14} /> Reject
+                                    </RejectBtn>
+                                </>
+                            )}
+                            {club.status === 'pending' && !applications.some(a => a.id === club.id) && (
+                                <ClubCount style={{ marginLeft: 0 }}>Waiting for the applicant to confirm their email</ClubCount>
+                            )}
+                            {club.status === 'rejected' && (
+                                <ApproveBtn onClick={() => reviewClub(club, 'approve')}>
+                                    <FiCheck size={14} /> Approve
+                                </ApproveBtn>
+                            )}
+                            <DeleteBtn onClick={() => deleteClub(club.id)} title="Delete club">
+                                <FiTrash2 size={14} />
+                            </DeleteBtn>
+                        </AppActions>
                     </ClubRow>
                 ))}
                 <AddRow>

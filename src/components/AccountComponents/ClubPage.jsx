@@ -49,17 +49,6 @@ const Card = styled.div`
     @media (max-width: 768px) { padding: 1rem; }
 `;
 
-const PendingNote = styled.div`
-    color: #f59e0b;
-    background: rgba(245, 158, 11, 0.1);
-    border: 1px solid rgba(245, 158, 11, 0.25);
-    border-radius: 10px;
-    padding: 0.7rem 1rem;
-    margin-bottom: 1rem;
-    font-size: 0.85rem;
-    line-height: 1.5;
-`;
-
 const FilterRow = styled.div`
     display: flex;
     gap: 0.5rem;
@@ -451,7 +440,9 @@ const ClubPage = () => {
     });
 
     const tvToken = user?.club?.tv_token;
-    const tvUrl = tvToken ? `${window.location.origin}/tvshow/${tvToken}` : null;
+    // The slideshow link only opens once the club is public.
+    const clubIsPublic = !['pending', 'rejected'].includes(user?.club?.status);
+    const tvUrl = tvToken && clubIsPublic ? `${window.location.origin}/tvshow/${tvToken}` : null;
     const copyTvUrl = async () => {
         if (!tvUrl) return;
         try {
@@ -464,6 +455,11 @@ const ClubPage = () => {
             <Card>
                 <SectionHeader>
                     <SectionTitle>{user?.club?.name || 'Club'} Statistics</SectionTitle>
+                    {tvToken && !clubIsPublic && (
+                        <span style={{ color: '#888', fontSize: '0.8rem' }}>
+                            TV slideshow link is available once the club is approved
+                        </span>
+                    )}
                     {tvUrl && (
                         <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
                             <a href={tvUrl} target="_blank" rel="noopener noreferrer" style={{
@@ -481,13 +477,6 @@ const ClubPage = () => {
                         </div>
                     )}
                 </SectionHeader>
-
-                {user?.club?.status === 'pending' && (
-                    <PendingNote>
-                        JudoQuiz hasn't approved this club yet. Until it is, the club isn't listed for others
-                        to join and the TV slideshow link won't open. Everything else works as usual.
-                    </PendingNote>
-                )}
 
                 <FilterRow>
                     <FiCalendar size={14} color="#888" />

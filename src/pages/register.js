@@ -165,7 +165,7 @@ export default function Register({ club = false }) {
         noindex: true,
     });
 
-    const { user, loading: authLoading } = useAuth();
+    const { user, loading: authLoading, refreshUser } = useAuth();
 
     const [name, setName] = useState('');
     const [email, setEmail] = useState('');
@@ -203,10 +203,17 @@ export default function Register({ club = false }) {
         setSubmitting(true);
         try {
             if (signedIn) {
-                await apiRequest('/user/apply-club', {
+                const data = await apiRequest('/user/apply-club', {
                     method: 'POST',
                     body: JSON.stringify(clubFields),
                 });
+                // Starting a club makes them its coach, so the server sends a new
+                // token that says so. Without it the old one would be refused.
+                if (data?.token) localStorage.setItem('token', data.token);
+                // Show the success screen before the user is refreshed: once they
+                // are a coach, the "already a coach" notice below would flash first.
+                setSubmitted(true);
+                await refreshUser();
             } else {
                 await apiRequest('/auth/register', {
                     method: 'POST',
@@ -239,20 +246,6 @@ export default function Register({ club = false }) {
     // Avoid flashing the full sign-up form at someone whose session is still loading.
     if (club && authLoading) return null;
 
-    if (signedIn && user.role !== 'student') {
-        return (
-            <Container>
-                <Card>
-                    <Title>Register your club</Title>
-                    <InfoMsg>
-                        Your account is already a {user.role} account. Coaches create their club from
-                        the <Link to="/account?tab=club" style={{ color: '#f59e0b' }}>Club tab</Link>.
-                    </InfoMsg>
-                </Card>
-            </Container>
-        );
-    }
-
     if (signedIn && !submitted && user.club_application?.status === 'pending') {
         return (
             <Container>
@@ -272,13 +265,29 @@ export default function Register({ club = false }) {
         return (
             <Container>
                 <Card>
-                    <Title>Application received</Title>
+                    <Title>Your club is ready</Title>
                     <SuccessMsg>
-                        Thanks! We'll review <strong>{clubName}</strong> and email you at {user.email} once it's approved.
+                        <strong>{clubName}</strong> is set up and you are its coach. You can start adding
+                        students, events and competitions right away.
                         <br /><br />
-                        Until then the club stays private.
+                        The club stays private until we've approved it, so nobody else can find or join it yet.
+                        We'll email you when it's approved.
                     </SuccessMsg>
-                    <BottomLink><Link to="/account">Back to my account</Link></BottomLink>
+                    <BottomLink><Link to="/account">Go to my account</Link></BottomLink>
+                </Card>
+            </Container>
+        );
+    }
+
+    if (signedIn && user.role !== 'student') {
+        return (
+            <Container>
+                <Card>
+                    <Title>Register your club</Title>
+                    <InfoMsg>
+                        Your account is already a {user.role} account. Coaches create their club from
+                        the <Link to="/account?tab=club" style={{ color: '#f59e0b' }}>Club tab</Link>.
+                    </InfoMsg>
                 </Card>
             </Container>
         );
@@ -296,8 +305,8 @@ export default function Register({ club = false }) {
                         {club && (
                             <>
                                 <br /><br />
-                                After that we'll review <strong>{clubName}</strong> and email you once it's approved.
-                                Until then the club stays private.
+                                Then you can start adding students and events to <strong>{clubName}</strong> straight
+                                away. It stays private until we've approved it, and we'll email you when it is.
                             </>
                         )}
                     </SuccessMsg>
@@ -393,8 +402,9 @@ export default function Register({ club = false }) {
                                 maxLength={1000}
                             />
                             <Hint>
-                                We review every new club before it appears on JudoQuiz. You'll be the coach
-                                of the club once it's approved.
+                                You'll be the coach of the club and can start adding students and events as soon
+                                as you've confirmed your email. We review every new club before it appears in the
+                                public club list, so nobody else can find or join it until then.
                             </Hint>
                         </>
                     )}

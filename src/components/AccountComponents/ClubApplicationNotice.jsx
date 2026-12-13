@@ -25,11 +25,45 @@ const Notice = styled.div`
 const PENDING = { $color: '#f59e0b', $bg: 'rgba(245, 158, 11, 0.1)', $border: 'rgba(245, 158, 11, 0.25)' };
 const REJECTED = { $color: '#ff6b6b', $bg: 'rgba(255, 107, 107, 0.1)', $border: 'rgba(255, 107, 107, 0.25)' };
 
-// Where a student stands with a club application that is pending or was turned
-// down. Coaches and admins never see it: by then the club exists. The way to
-// start an application lives in the "Join a Club" card on the profile.
+// Where someone stands with a club that isn't public yet.
+//
+// A coach is in the club from the day they sign up: they can add students and
+// events at once, and only the public listing waits for the JudoQuiz admin.
+// Students only get here with an application made before that was the rule.
+// The way to start an application lives in the "Join a Club" card on the profile.
 export default function ClubApplicationNotice({ user }) {
-    if (!user || user.role !== 'student') return null;
+    if (!user) return null;
+
+    if (user.role === 'coach' && user.club_status === 'approved') {
+        const club = user.club;
+        if (club?.status === 'pending') {
+            return (
+                <Notice {...PENDING}>
+                    <FiClock size={18} />
+                    <div>
+                        <strong>{club.name}</strong> isn't public yet. You can already add students, events and
+                        competitions. Once a JudoQuiz admin approves the club it appears in the club list so
+                        others can find and join it, and the TV slideshow link starts working. We'll email you.
+                    </div>
+                </Notice>
+            );
+        }
+        if (club?.status === 'rejected') {
+            return (
+                <Notice {...REJECTED}>
+                    <FiAlertCircle size={18} />
+                    <div>
+                        <strong>{club.name}</strong> wasn't approved for the public club list, so it stays private:
+                        people can't find or join it and the TV slideshow link doesn't open. Everything else keeps
+                        working for you and your students. If you think that's a mistake, reply to the email we sent you.
+                    </div>
+                </Notice>
+            );
+        }
+        return null;
+    }
+
+    if (user.role !== 'student') return null;
 
     const app = user.club_application;
 

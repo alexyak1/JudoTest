@@ -125,9 +125,10 @@ export default function Account() {
                 </TabBar>
             )}
 
+            <ClubApplicationNotice user={user} />
+
             {activeTab === 'profile' && (
                 <>
-                    <ClubApplicationNotice user={user} />
                     {(isAdmin || (isCoach && user.club_status === 'approved')) && <PendingRequests />}
                     <StudentProfile user={user} isOwnProfile={true} onUpdate={refreshUser} onUpdateUser={updateUser} />
                 </>
