@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
 import { API_BASE } from "../../utils/apiBase";
+import { sortPhotos } from "../../utils/photoOrder";
 
 const POLL_INTERVAL_MS = 5000;
 const SLIDE_INTERVAL_MS = 6000;
@@ -36,7 +37,7 @@ const TVShow = () => {
 
         const loadInitial = async () => {
             try {
-                const initial = await fetchSince(0);
+                const initial = sortPhotos(await fetchSince(0));
                 if (cancelled) return;
                 if (initial.length > 0) {
                     maxIdRef.current = Math.max(...initial.map((p) => p.id));
@@ -59,7 +60,10 @@ const TVShow = () => {
                 const fresh = await fetchSince(maxIdRef.current);
                 if (fresh && fresh.length > 0) {
                     maxIdRef.current = Math.max(maxIdRef.current, ...fresh.map((p) => p.id));
-                    photosRef.current = [...fresh, ...photosRef.current];
+                    // Slot new photos in by competition date. Prepending them
+                    // would put an edited copy of an old photo ahead of the
+                    // newest competition until the page is reloaded.
+                    photosRef.current = sortPhotos([...fresh, ...photosRef.current]);
                     setPhotos(photosRef.current);
                 }
             } catch {
