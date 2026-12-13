@@ -135,6 +135,7 @@ export default function Register() {
     const [submitted, setSubmitted] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const [resending, setResending] = useState(false);
+    const [resendResult, setResendResult] = useState(null);
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -163,14 +164,17 @@ export default function Register() {
     };
 
     const handleResend = async () => {
+        if (resending) return;
         setResending(true);
+        setResendResult(null);
         try {
             await apiRequest('/auth/resend-verification', {
                 method: 'POST',
                 body: JSON.stringify({ email }),
             });
-        } catch {
-            // ignore
+            setResendResult({ ok: true, text: 'Sent again. It can take a minute, and please check your spam folder.' });
+        } catch (err) {
+            setResendResult({ ok: false, text: err.message || 'Could not resend the email. Please try again.' });
         }
         setResending(false);
     };
@@ -191,6 +195,16 @@ export default function Register() {
                             {resending ? 'Sending...' : 'Resend email'}
                         </ResendLink>
                     </p>
+                    {resendResult && (
+                        <p style={{
+                            color: resendResult.ok ? '#4ade80' : '#ff6b6b',
+                            textAlign: 'center',
+                            marginTop: '0.75rem',
+                            fontSize: '0.85rem',
+                        }}>
+                            {resendResult.text}
+                        </p>
+                    )}
                 </Card>
             </Container>
         );
