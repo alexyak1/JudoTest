@@ -74,5 +74,6 @@ export const NavMenu = styled.div`
 
   @media screen and (max-width: 768px) {
     gap: 0.3rem;
+    ${p => p.$wrapEnd && 'justify-content: flex-end; row-gap: 0.2rem;'}
   }
 `;

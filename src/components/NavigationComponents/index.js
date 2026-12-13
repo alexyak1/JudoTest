@@ -35,6 +35,29 @@ const LogoutBtn = styled.span`
     }
 `;
 
+// The one call to action in the bar, so it is a filled pill rather than a link.
+const SignUpLink = styled(NavLink)`
+    height: auto;
+    padding: 0.5rem 1.1rem;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: #ffffff;
+    font-weight: 600;
+    white-space: nowrap;
+
+    &:hover,
+    &.active {
+        color: #ffffff;
+        opacity: 0.9;
+    }
+
+    @media screen and (max-width: 768px) {
+        padding: 0.3rem 0.75rem;
+        font-size: 0.85rem;
+        margin-right: 0.3rem;
+    }
+`;
+
 const Navbar = () => {
     const { isAuthenticated, user, logout } = useAuth();
 
@@ -44,7 +67,9 @@ const Navbar = () => {
                 <LogoImage src={logo} alt="Judo Techniques Logo" />
             </NavLogo>
 
-            <NavMenu>
+            {/* Signed out there is one more item, so on a phone the menu wraps;
+                keep the wrapped row tucked to the right rather than under the logo. */}
+            <NavMenu $wrapEnd={!isAuthenticated}>
                 <NavLink to="/quiz">
                     Quiz
                 </NavLink>
@@ -67,9 +92,14 @@ const Navbar = () => {
                         </LogoutBtn>
                     </>
                 ) : (
-                    <NavLink to="/login">
-                        Login
-                    </NavLink>
+                    <>
+                        <NavLink to="/login">
+                            Login
+                        </NavLink>
+                        <SignUpLink to="/register">
+                            Sign up
+                        </SignUpLink>
+                    </>
                 )}
             </NavMenu>
         </Nav>

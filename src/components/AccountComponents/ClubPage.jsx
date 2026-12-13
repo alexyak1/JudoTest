@@ -49,6 +49,17 @@ const Card = styled.div`
     @media (max-width: 768px) { padding: 1rem; }
 `;
 
+const PendingNote = styled.div`
+    color: #f59e0b;
+    background: rgba(245, 158, 11, 0.1);
+    border: 1px solid rgba(245, 158, 11, 0.25);
+    border-radius: 10px;
+    padding: 0.7rem 1rem;
+    margin-bottom: 1rem;
+    font-size: 0.85rem;
+    line-height: 1.5;
+`;
+
 const FilterRow = styled.div`
     display: flex;
     gap: 0.5rem;
@@ -470,6 +481,13 @@ const ClubPage = () => {
                         </div>
                     )}
                 </SectionHeader>
+
+                {user?.club?.status === 'pending' && (
+                    <PendingNote>
+                        JudoQuiz hasn't approved this club yet. Until it is, the club isn't listed for others
+                        to join and the TV slideshow link won't open. Everything else works as usual.
+                    </PendingNote>
+                )}
 
                 <FilterRow>
                     <FiCalendar size={14} color="#888" />

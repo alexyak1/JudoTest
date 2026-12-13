@@ -9,6 +9,7 @@ import CoachesList from '../components/AccountComponents/CoachesList';
 import ClubPage from '../components/AccountComponents/ClubPage';
 import RankingPage from '../components/AccountComponents/RankingPage';
 import PendingRequests from '../components/AccountComponents/PendingRequests';
+import ClubApplicationNotice from '../components/AccountComponents/ClubApplicationNotice';
 import { useSeo } from "../utils/seo";
 
 const Container = styled.div`
@@ -126,6 +127,7 @@ export default function Account() {
 
             {activeTab === 'profile' && (
                 <>
+                    <ClubApplicationNotice user={user} />
                     {(isAdmin || (isCoach && user.club_status === 'approved')) && <PendingRequests />}
                     <StudentProfile user={user} isOwnProfile={true} onUpdate={refreshUser} onUpdateUser={updateUser} />
                 </>

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import styled from 'styled-components';
+import { Link } from 'react-router-dom';
 import { FiEdit2, FiPlus, FiTrash2, FiClock, FiImage } from 'react-icons/fi';
 import ProfileEditForm from './ProfileEditForm';
 import AddBeltForm from './AddBeltForm';
@@ -280,6 +281,7 @@ const StudentProfile = ({ user, isOwnProfile, canEdit, onUpdate, onUpdateUser })
     const [photosModal, setPhotosModal] = useState(null);
     const [localUser, setLocalUser] = useState(user);
     const [clubs, setClubs] = useState([]);
+    const [clubsLoaded, setClubsLoaded] = useState(false);
     const [joiningClub, setJoiningClub] = useState(false);
     const [showInvite, setShowInvite] = useState(false);
     const [inviteEmail, setInviteEmail] = useState('');
@@ -297,7 +299,7 @@ const StudentProfile = ({ user, isOwnProfile, canEdit, onUpdate, onUpdateUser })
 
     useEffect(() => {
         if (showClubPicker) {
-            apiRequest('/user/clubs').then(setClubs).catch(() => {});
+            apiRequest('/user/clubs').then(setClubs).catch(() => {}).finally(() => setClubsLoaded(true));
         }
     }, [showClubPicker]);
 
@@ -447,12 +449,13 @@ const StudentProfile = ({ user, isOwnProfile, canEdit, onUpdate, onUpdateUser })
                 )}
             </ProfileCard>
 
-            {showClubPicker && clubs.length > 0 && (
+            {showClubPicker && clubsLoaded && (
                 <ProfileCard>
                     <Section>
                         <SectionHeader>
                             <SectionTitle>Join a Club</SectionTitle>
                         </SectionHeader>
+                        {clubs.length > 0 ? (
                         <div style={{ display: 'flex', gap: '0.5rem' }}>
                             <select
                                 id="club-select"
@@ -485,6 +488,16 @@ const StudentProfile = ({ user, isOwnProfile, canEdit, onUpdate, onUpdateUser })
                                 {joiningClub ? 'Joining...' : 'Join'}
                             </AddBtn>
                         </div>
+                        ) : (
+                            <p style={{ color: '#777', fontSize: '0.9rem', margin: 0 }}>No clubs are listed yet.</p>
+                        )}
+                        {/* Someone who already applied sees their application status above instead. */}
+                        {!displayUser.club_application && (
+                            <p style={{ color: '#888', fontSize: '0.85rem', margin: '1rem 0 0' }}>
+                                Is your club not in the list?{' '}
+                                <Link to="/register-club" style={{ color: '#667eea', fontWeight: 600 }}>Register your club</Link>
+                            </p>
+                        )}
                     </Section>
                 </ProfileCard>
             )}

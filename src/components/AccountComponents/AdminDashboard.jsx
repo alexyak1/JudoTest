@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import styled from 'styled-components';
-import { FiPlus, FiTrash2, FiGitMerge, FiMail } from 'react-icons/fi';
+import { FiPlus, FiTrash2, FiGitMerge, FiMail, FiCheck, FiX } from 'react-icons/fi';
 import { apiRequest } from '../../utils/api';
 import StudentProfile from './StudentProfile';
 import MergeModal from './MergeModal';
@@ -126,6 +126,80 @@ const DeleteBtn = styled.button`
     align-items: center;
     transition: color 0.3s;
     &:hover { color: #ff6b6b; }
+`;
+
+const AppRow = styled.div`
+    padding: 0.9rem 0.8rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    &:last-child { border-bottom: none; }
+`;
+
+const AppTop = styled.div`
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+    flex-wrap: wrap;
+`;
+
+const AppMeta = styled.div`
+    color: #a0a0a0;
+    font-size: 0.85rem;
+    line-height: 1.6;
+    margin-top: 0.2rem;
+`;
+
+const AppNotes = styled.div`
+    color: #cccccc;
+    font-size: 0.85rem;
+    line-height: 1.5;
+    margin-top: 0.5rem;
+    padding: 0.5rem 0.8rem;
+    background: rgba(255, 255, 255, 0.04);
+    border-left: 3px solid rgba(102, 126, 234, 0.5);
+    border-radius: 4px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+`;
+
+const AppActions = styled.div`
+    display: flex;
+    gap: 0.5rem;
+`;
+
+const ApproveBtn = styled.button`
+    background: rgba(74, 222, 128, 0.15);
+    border: 1px solid rgba(74, 222, 128, 0.3);
+    color: #4ade80;
+    border-radius: 8px;
+    padding: 0.4rem 0.9rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+    &:hover { background: rgba(74, 222, 128, 0.25); }
+    &:disabled { opacity: 0.5; cursor: not-allowed; }
+`;
+
+const RejectBtn = styled(ApproveBtn)`
+    background: rgba(255, 107, 107, 0.12);
+    border-color: rgba(255, 107, 107, 0.3);
+    color: #ff6b6b;
+    &:hover { background: rgba(255, 107, 107, 0.22); }
+`;
+
+const StatusChip = styled.span`
+    margin-left: 0.5rem;
+    padding: 0.1rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: ${p => p.$rejected ? '#ff6b6b' : '#f59e0b'};
+    background: ${p => p.$rejected ? 'rgba(255, 107, 107, 0.12)' : 'rgba(245, 158, 11, 0.12)'};
 `;
 
 const AddRow = styled.div`
@@ -307,6 +381,7 @@ const MergeDesc = styled.p`
 const AdminDashboard = () => {
     const [users, setUsers] = useState([]);
     const [clubs, setClubs] = useState([]);
+    const [applications, setApplications] = useState([]);
     const [dashboard, setDashboard] = useState(null);
     const [selectedUser, setSelectedUser] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -319,14 +394,16 @@ const AdminDashboard = () => {
 
     const fetchData = async () => {
         try {
-            const [usersData, clubsData, dashData] = await Promise.all([
+            const [usersData, clubsData, dashData, appsData] = await Promise.all([
                 apiRequest('/admin/users'),
                 apiRequest('/admin/clubs'),
                 apiRequest('/admin/dashboard'),
+                apiRequest('/admin/club-applications'),
             ]);
             setUsers(usersData);
             setClubs(clubsData);
             setDashboard(dashData);
+            setApplications(appsData);
         } catch {
             // ignore
         }
@@ -405,6 +482,24 @@ const AdminDashboard = () => {
         }
     };
 
+    // Approving makes the club public and its applicant the coach; rejecting
+    // keeps it private and tells the applicant. The row leaves the list at once
+    // and comes back if the server says no.
+    const reviewClub = async (app, action) => {
+        if (action === 'reject' && !window.confirm(`Reject "${app.name}"? ${app.applicant_name} will be told by email and can apply again.`)) {
+            return;
+        }
+        const previous = applications;
+        setApplications(prev => prev.filter(a => a.id !== app.id));
+        try {
+            await apiRequest(`/admin/clubs/${app.id}/${action}`, { method: 'PUT' });
+            fetchData();
+        } catch (err) {
+            setApplications(previous);
+            alert(err.message || `Could not ${action} the club`);
+        }
+    };
+
     const deleteClub = async (clubId) => {
         try {
             await apiRequest(`/admin/clubs/${clubId}`, { method: 'DELETE' });
@@ -448,6 +543,44 @@ const AdminDashboard = () => {
 
     return (
         <>
+            <Card>
+                <SectionHeader>
+                    <SectionTitle>
+                        Club applications{applications.length > 0 && ` (${applications.length})`}
+                    </SectionTitle>
+                </SectionHeader>
+                {applications.length === 0 ? (
+                    <MergeDesc>No clubs are waiting for approval.</MergeDesc>
+                ) : applications.map(app => (
+                    <AppRow key={app.id}>
+                        <AppTop>
+                            <div>
+                                <ClubName style={{ fontWeight: 600 }}>{app.name}</ClubName>
+                                {app.city && <ClubCount>{app.city}</ClubCount>}
+                                <AppMeta>
+                                    {app.applicant_name} &middot; {app.applicant_email}
+                                    {app.applied_at && <> &middot; applied {new Date(app.applied_at).toLocaleDateString()}</>}
+                                </AppMeta>
+                            </div>
+                            <AppActions>
+                                <ApproveBtn onClick={() => reviewClub(app, 'approve')}>
+                                    <FiCheck size={14} /> Approve
+                                </ApproveBtn>
+                                <RejectBtn onClick={() => reviewClub(app, 'reject')}>
+                                    <FiX size={14} /> Reject
+                                </RejectBtn>
+                            </AppActions>
+                        </AppTop>
+                        {app.notes && <AppNotes>{app.notes}</AppNotes>}
+                    </AppRow>
+                ))}
+                {applications.length > 0 && (
+                    <MergeDesc style={{ marginTop: '0.8rem' }}>
+                        Approving lists the club publicly and makes the applicant its coach.
+                    </MergeDesc>
+                )}
+            </Card>
+
             {dashboard && (
                 <Card>
                     <SectionHeader>
@@ -525,6 +658,9 @@ const AdminDashboard = () => {
                     <ClubRow key={club.id}>
                         <div>
                             <ClubName>{club.name}</ClubName>
+                            {club.status && club.status !== 'approved' && (
+                                <StatusChip $rejected={club.status === 'rejected'}>{club.status}</StatusChip>
+                            )}
                             <ClubCount>({getUserCountForClub(club.id)} members)</ClubCount>
                         </div>
                         <DeleteBtn onClick={() => deleteClub(club.id)} title="Delete club">
@@ -681,7 +817,7 @@ const AdminDashboard = () => {
                                     style={{ width: '100%', marginBottom: '1rem' }}
                                 >
                                     <option value="">Choose a club...</option>
-                                    {clubs.map(c => (
+                                    {clubs.filter(c => c.status === 'approved').map(c => (
                                         <option key={c.id} value={c.id}>{c.name}</option>
                                     ))}
                                 </ClubSelect>
