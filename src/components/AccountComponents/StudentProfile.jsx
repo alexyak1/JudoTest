@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { FiEdit2, FiPlus, FiTrash2, FiClock, FiImage } from 'react-icons/fi';
 import ProfileEditForm from './ProfileEditForm';
 import AddBeltForm from './AddBeltForm';
+import NextBeltInfo from './NextBeltInfo';
 import AddCompetitionForm from './AddCompetitionForm';
 import AddLicenseForm from './AddLicenseForm';
 import CompetitionPhotosModal from './CompetitionPhotosModal';
@@ -360,7 +361,8 @@ const StudentProfile = ({ user, isOwnProfile, canEdit, onUpdate, onUpdateUser })
     };
 
     const BELT_ORDER = { yellow: 1, 'yellow-orange': 2, orange: 3, 'orange-green': 4, green: 5, 'green-blue': 6, blue: 7, brown: 8, black: 9 };
-    const belts = [...(displayUser.belts || [])].sort((a, b) => (BELT_ORDER[a.color] || 99) - (BELT_ORDER[b.color] || 99));
+    const belts = [...(displayUser.belts || [])].sort((a, b) =>
+        (BELT_ORDER[a.color] || 99) - (BELT_ORDER[b.color] || 99) || (a.dan || 0) - (b.dan || 0));
     const licenses = displayUser.licenses || [];
     const showLicenses = displayUser.role === 'coach' || displayUser.role === 'admin';
     const licenseApiPrefix = isOwnProfile ? '/user' : `/coach/coaches/${user.id}`;
@@ -787,7 +789,7 @@ const StudentProfile = ({ user, isOwnProfile, canEdit, onUpdate, onUpdateUser })
                         <BeltList>
                             {belts.map(belt => (
                                 <BeltItem key={belt.id} color={belt.color} onClick={() => setEditingBelt(belt)}>
-                                    <BeltText>{belt.color}</BeltText>
+                                    <BeltText>{belt.color}{belt.color === 'black' && belt.dan ? ` · ${belt.dan} dan` : ''}</BeltText>
                                     <BeltDate style={{ display: 'block' }}>{belt.graduation_date}</BeltDate>
                                     {belt.examiner_name && <BeltDate style={{ display: 'block', fontSize: '0.7rem', opacity: 0.6 }}>by {belt.examiner_name}</BeltDate>}
                                 </BeltItem>
@@ -796,11 +798,15 @@ const StudentProfile = ({ user, isOwnProfile, canEdit, onUpdate, onUpdateUser })
                     ) : (
                         <EmptyState>No belts recorded yet</EmptyState>
                     )}
+                    {(displayUser.role === 'student' || belts.length > 0) && (
+                        <NextBeltInfo belts={belts} birthDate={displayUser.birth_date} beltColors={BELT_COLORS} />
+                    )}
                 </Section>
             </ProfileCard>
 
             {addingBelt && (
                 <AddBeltForm
+                    existingBelts={belts}
                     apiPrefix={apiPrefix}
                     onClose={() => setAddingBelt(false)}
                     onSave={handleBeltAdded}
@@ -1004,6 +1010,7 @@ const EditBeltModal = ({ belt, editable, apiPrefix, onClose, onSave, onDelete })
     const [editing, setEditing] = useState(false);
     const [confirmDelete, setConfirmDelete] = useState(false);
     const [color, setColor] = useState(belt.color);
+    const [dan, setDan] = useState(belt.dan ? String(belt.dan) : '');
     const [graduationDate, setGraduationDate] = useState(belt.graduation_date);
     const [examinerId, setExaminerId] = useState(belt.examiner_id ? String(belt.examiner_id) : (belt.examiner_name ? 'other' : ''));
     const [customExaminer, setCustomExaminer] = useState(belt.examiner_name || '');
@@ -1020,6 +1027,7 @@ const EditBeltModal = ({ belt, editable, apiPrefix, onClose, onSave, onDelete })
         setSaving(true);
         try {
             const body = { color, graduation_date: graduationDate };
+            if (color === 'black') body.dan = dan ? parseInt(dan, 10) : 0;
             if (examinerId === 'other') {
                 body.examiner_name = customExaminer;
             } else if (examinerId) {
@@ -1049,6 +1057,17 @@ const EditBeltModal = ({ belt, editable, apiPrefix, onClose, onSave, onDelete })
                                 ))}
                             </ModalSelect>
                         </div>
+                        {color === 'black' && (
+                            <div>
+                                <ModalLabel>Dan grade</ModalLabel>
+                                <ModalSelect value={dan} onChange={e => setDan(e.target.value)}>
+                                    <option value="">Not specified</option>
+                                    {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(d => (
+                                        <option key={d} value={d}>{d} dan</option>
+                                    ))}
+                                </ModalSelect>
+                            </div>
+                        )}
                         <div>
                             <ModalLabel>Graduation Date</ModalLabel>
                             <ModalInput type="date" value={graduationDate} onChange={e => setGraduationDate(e.target.value)} required />
@@ -1088,7 +1107,7 @@ const EditBeltModal = ({ belt, editable, apiPrefix, onClose, onSave, onDelete })
                     <BeltBig color={belt.color} />
                     <ModalTitle style={{ textAlign: 'center' }}>Delete Belt?</ModalTitle>
                     <DeleteConfirmText>
-                        Are you sure you want to remove the <strong style={{ textTransform: 'capitalize' }}>{belt.color}</strong> belt
+                        Are you sure you want to remove the <strong style={{ textTransform: 'capitalize' }}>{belt.color}</strong> belt{belt.color === 'black' && belt.dan ? ` (${belt.dan} dan)` : ''}
                         from {belt.graduation_date}? This action cannot be undone.
                     </DeleteConfirmText>
                     <ModalBtnRow>
@@ -1104,7 +1123,7 @@ const EditBeltModal = ({ belt, editable, apiPrefix, onClose, onSave, onDelete })
         <Overlay onClick={onClose}>
             <Modal onClick={e => e.stopPropagation()}>
                 <BeltBig color={belt.color} />
-                <ModalTitle style={{ textAlign: 'center', textTransform: 'capitalize' }}>{belt.color} Belt</ModalTitle>
+                <ModalTitle style={{ textAlign: 'center', textTransform: 'capitalize' }}>{belt.color} Belt{belt.color === 'black' && belt.dan ? ` · ${belt.dan} dan` : ''}</ModalTitle>
                 <InfoRow>
                     <InfoLabel>Graduation Date</InfoLabel>
                     <InfoValue>{belt.graduation_date}</InfoValue>

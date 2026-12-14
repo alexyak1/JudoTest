@@ -310,7 +310,7 @@ const MergeModal = ({ users, onClose, onMerged }) => {
                                     onChange={() => toggleBelt(belt.id)}
                                 />
                                 <ItemInfo>
-                                    {beltLabels[belt.color] || belt.color} belt — {belt.graduation_date}
+                                    {beltLabels[belt.color] || belt.color} belt{belt.color === 'black' && belt.dan ? ` (${belt.dan} dan)` : ''} — {belt.graduation_date}
                                     {belt.examiner_name ? ` (examiner: ${belt.examiner_name})` : ''}
                                     <ItemSource isTarget={belt._from === 'target'}>
                                         {belt._from === 'target' ? preview.target.name : preview.source.name}

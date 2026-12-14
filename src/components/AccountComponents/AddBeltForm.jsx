@@ -112,9 +112,20 @@ const ErrorMsg = styled.div`
     text-align: center;
 `;
 
-const AddBeltForm = ({ onClose, onSave, apiPrefix = '/user' }) => {
+const DAN_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+
+// A new black belt is most likely the dan after the highest one already recorded.
+const nextDan = (existingBelts) => {
+    const highest = (existingBelts || [])
+        .filter(b => b.color === 'black')
+        .reduce((max, b) => Math.max(max, Number(b.dan) || 0), 0);
+    return Math.min(highest + 1, DAN_OPTIONS.length);
+};
+
+const AddBeltForm = ({ onClose, onSave, apiPrefix = '/user', existingBelts = [] }) => {
     const { user } = useAuth();
     const [color, setColor] = useState('yellow');
+    const [dan, setDan] = useState(() => String(nextDan(existingBelts)));
     const [graduationDate, setGraduationDate] = useState('');
     const [examinerId, setExaminerId] = useState(String(user?.id || ''));
     const [customExaminer, setCustomExaminer] = useState('');
@@ -132,6 +143,7 @@ const AddBeltForm = ({ onClose, onSave, apiPrefix = '/user' }) => {
         setError('');
         try {
             const body = { color, graduation_date: graduationDate };
+            if (color === 'black') body.dan = parseInt(dan, 10);
             if (examinerId === 'other') {
                 body.examiner_name = customExaminer;
             } else if (examinerId) {
@@ -162,6 +174,16 @@ const AddBeltForm = ({ onClose, onSave, apiPrefix = '/user' }) => {
                             ))}
                         </Select>
                     </div>
+                    {color === 'black' && (
+                        <div>
+                            <Label>Dan grade</Label>
+                            <Select value={dan} onChange={e => setDan(e.target.value)}>
+                                {DAN_OPTIONS.map(d => (
+                                    <option key={d} value={d}>{d} dan</option>
+                                ))}
+                            </Select>
+                        </div>
+                    )}
                     <div>
                         <Label>Graduation Date</Label>
                         <Input type="date" value={graduationDate} onChange={e => setGraduationDate(e.target.value)} required />
