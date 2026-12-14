@@ -12,8 +12,10 @@ import PendingRequests from '../components/AccountComponents/PendingRequests';
 import ClubApplicationNotice from '../components/AccountComponents/ClubApplicationNotice';
 import { useSeo } from "../utils/seo";
 
+// Coaches, admins and club members get tabs full of tables and card grids, so
+// they get a wider page. A student with only a profile keeps the narrow column.
 const Container = styled.div`
-    max-width: 900px;
+    max-width: ${p => p.$wide ? '1280px' : '900px'};
     margin: 0 auto;
     padding: 2rem;
     min-height: calc(100vh - 170px);
@@ -91,7 +93,7 @@ export default function Account() {
     const showTabs = isCoach || isAdmin || hasClub;
 
     return (
-        <Container>
+        <Container $wide={showTabs}>
             <PageTitle>My Account</PageTitle>
 
             {showTabs && (
