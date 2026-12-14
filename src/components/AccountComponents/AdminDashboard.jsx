@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import styled from 'styled-components';
-import { FiPlus, FiTrash2, FiGitMerge, FiMail, FiCheck, FiX, FiChevronDown } from 'react-icons/fi';
+import { FiPlus, FiTrash2, FiGitMerge, FiMail, FiCheck, FiX, FiChevronDown, FiSend } from 'react-icons/fi';
 import { apiRequest } from '../../utils/api';
 import StudentProfile from './StudentProfile';
 import MergeModal from './MergeModal';
@@ -78,6 +78,20 @@ const ViewBtn = styled.button`
     cursor: pointer;
     transition: all 0.3s;
     &:hover { background: rgba(102, 126, 234, 0.25); }
+`;
+
+// Sends a new email-verification link. Amber like the "Not verified" badge, and
+// green once the server has accepted the send.
+const ResendBtn = styled(ViewBtn)`
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    white-space: nowrap;
+    background: ${p => p.$sent ? 'rgba(74, 222, 128, 0.12)' : 'rgba(245, 158, 11, 0.12)'};
+    border-color: ${p => p.$sent ? 'rgba(74, 222, 128, 0.3)' : 'rgba(245, 158, 11, 0.3)'};
+    color: ${p => p.$sent ? '#4ade80' : '#f59e0b'};
+    &:hover { background: ${p => p.$sent ? 'rgba(74, 222, 128, 0.2)' : 'rgba(245, 158, 11, 0.22)'}; }
+    &:disabled { opacity: 0.6; cursor: wait; }
 `;
 
 const BackBtn = styled.button`
@@ -550,6 +564,8 @@ const AdminDashboard = () => {
     const [userFilter, setUserFilter] = useState('all');
     // Which club the All Users table lists: '' = every club, 'none' = people in no club, else a club id.
     const [userClubFilter, setUserClubFilter] = useState('');
+    // Verification emails sent from this page: user id -> 'sending' | 'sent'.
+    const [resendState, setResendState] = useState({});
 
     const fetchData = async () => {
         try {
@@ -603,6 +619,21 @@ const AdminDashboard = () => {
             setSelectedUser(data);
         } catch {
             // ignore
+        }
+    };
+
+    const resendVerification = async (user) => {
+        setResendState(prev => ({ ...prev, [user.id]: 'sending' }));
+        try {
+            await apiRequest(`/admin/users/${user.id}/resend-verification`, { method: 'POST' });
+            setResendState(prev => ({ ...prev, [user.id]: 'sent' }));
+        } catch (err) {
+            setResendState(prev => {
+                const next = { ...prev };
+                delete next[user.id];
+                return next;
+            });
+            alert(err.message || 'Could not send the email');
         }
     };
 
@@ -1122,6 +1153,18 @@ const AdminDashboard = () => {
                                     <Td>
                                         <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
                                             <ViewBtn onClick={() => viewUserProfile(user.id)}>View</ViewBtn>
+                                            {accountState(user) === 'unverified' && user.has_password && (
+                                                <ResendBtn
+                                                    $sent={resendState[user.id] === 'sent'}
+                                                    disabled={resendState[user.id] === 'sending'}
+                                                    onClick={() => resendVerification(user)}
+                                                    title={`Email a new verification link to ${user.email}`}
+                                                >
+                                                    {resendState[user.id] === 'sent'
+                                                        ? <><FiCheck size={12} /> Sent</>
+                                                        : <><FiSend size={12} /> {resendState[user.id] === 'sending' ? 'Sending...' : 'Resend verification'}</>}
+                                                </ResendBtn>
+                                            )}
                                             {user.email && (
                                                 <ViewBtn onClick={() => { setInviteUser(user); setInviteClubId(''); }} title="Invite to club">
                                                     <FiMail size={12} /> Invite
