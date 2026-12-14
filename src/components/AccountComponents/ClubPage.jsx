@@ -5,6 +5,7 @@ import { apiRequest } from '../../utils/api';
 import { getWeightClasses } from '../../utils/categories';
 import { useAuth } from '../../hooks/useAuth';
 import CompetitionPhotosModal from './CompetitionPhotosModal';
+import AdminClubPicker, { useAdminClubs, clubOptionLabel } from './AdminClubPicker';
 
 const StatRow = styled.div`
     display: grid;
@@ -334,9 +335,11 @@ const headerIconBtnStyle = {
     fontSize: '0.75rem',
 };
 
-const ClubPage = () => {
+// An admin belongs to no club, so adminClubId says which one to show ('' = all).
+const ClubPage = ({ adminClubId = '', onAdminClubChange = () => {} }) => {
     const { user, isCoach, isAdmin } = useAuth();
     const canEdit = isCoach || isAdmin;
+    const clubs = useAdminClubs(isAdmin);
     const [stats, setStats] = useState(null);
     const [competitions, setCompetitions] = useState([]);
     const [expandedComp, setExpandedComp] = useState(null);
@@ -350,7 +353,7 @@ const ClubPage = () => {
     const [dateFrom, setDateFrom] = useState(`${new Date().getFullYear()}-01-01`);
     const [dateTo, setDateTo] = useState(`${new Date().getFullYear()}-12-31`);
 
-    const fetchData = () => {
+    const fetchData = (reloadMembers = false) => {
         let params = '';
         if (filter === 'year') {
             params = `?from=${new Date().getFullYear()}-01-01&to=${new Date().getFullYear()}-12-31`;
@@ -358,14 +361,20 @@ const ClubPage = () => {
             params = `?from=${dateFrom}&to=${dateTo}`;
         }
 
-        const statsEndpoint = isAdmin ? `/coach/club-stats${params}` : `/user/club-stats${params}`;
-        const compsEndpoint = isAdmin ? '/coach/competitions' : '/user/club-competitions-full';
+        // An admin sees every club unless one is picked.
+        const withClub = (url) => {
+            if (!isAdmin || !adminClubId) return url;
+            return `${url}${url.includes('?') ? '&' : '?'}club_id=${adminClubId}`;
+        };
+
+        const statsEndpoint = isAdmin ? withClub(`/coach/club-stats${params}`) : `/user/club-stats${params}`;
+        const compsEndpoint = isAdmin ? withClub('/coach/competitions') : '/user/club-competitions-full';
         apiRequest(statsEndpoint).then(setStats).catch(() => {});
         apiRequest(compsEndpoint).then(setCompetitions).catch(() => {});
-        if (canEdit && clubMembers.length === 0) {
+        if (canEdit && (reloadMembers === true || clubMembers.length === 0)) {
             Promise.all([
-                apiRequest('/coach/students').catch(() => []),
-                apiRequest('/coach/club-coaches').catch(() => []),
+                apiRequest(withClub('/coach/students')).catch(() => []),
+                apiRequest(withClub('/coach/club-coaches')).catch(() => []),
             ]).then(([students, coaches]) => {
                 setClubMembers([
                     ...coaches.map(c => ({ ...c, _type: 'coach' })),
@@ -375,7 +384,7 @@ const ClubPage = () => {
         }
     };
 
-    useEffect(() => { fetchData(); }, [filter, dateFrom, dateTo]);
+    useEffect(() => { fetchData(true); }, [filter, dateFrom, dateTo, adminClubId]);
 
     const handleResultChange = async (compId, newResult) => {
         try {
@@ -409,9 +418,9 @@ const ClubPage = () => {
     const grouped = (() => {
         const compMap = {};
         competitions.forEach(comp => {
-            const key = `${comp.name}_${comp.date}`;
+            const key = `${comp.club_id || 0}_${comp.name}_${comp.date}`;
             if (!compMap[key]) {
-                compMap[key] = { name: comp.name, date: comp.date, link: comp.link, deleted: comp.deleted, participants: [] };
+                compMap[key] = { name: comp.name, date: comp.date, link: comp.link, deleted: comp.deleted, clubId: comp.club_id || undefined, participants: [] };
             }
             if (comp.deleted) compMap[key].deleted = true;
             if (comp.user_id && comp.user_id !== 0) {
@@ -439,9 +448,12 @@ const ClubPage = () => {
         return true;
     });
 
-    const tvToken = user?.club?.tv_token;
+    // The club on show: the coach's own, or the one the admin picked (none = all).
+    const shownClub = isAdmin ? clubs.find(c => String(c.id) === String(adminClubId)) : user?.club;
+    const clubNameById = (id) => clubs.find(c => c.id === id)?.name;
+    const tvToken = shownClub?.tv_token;
     // The slideshow link only opens once the club is public.
-    const clubIsPublic = !['pending', 'rejected'].includes(user?.club?.status);
+    const clubIsPublic = !['pending', 'rejected'].includes(shownClub?.status);
     const tvUrl = tvToken && clubIsPublic ? `${window.location.origin}/tvshow/${tvToken}` : null;
     const copyTvUrl = async () => {
         if (!tvUrl) return;
@@ -452,9 +464,10 @@ const ClubPage = () => {
 
     return (
         <>
+            {isAdmin && <AdminClubPicker clubs={clubs} value={adminClubId} onChange={onAdminClubChange} />}
             <Card>
                 <SectionHeader>
-                    <SectionTitle>{user?.club?.name || 'Club'} Statistics</SectionTitle>
+                    <SectionTitle>{isAdmin ? (shownClub?.name || 'All clubs') : (user?.club?.name || 'Club')} Statistics</SectionTitle>
                     {tvToken && !clubIsPublic && (
                         <span style={{ color: '#888', fontSize: '0.8rem' }}>
                             TV slideshow link is available once the club is approved
@@ -541,6 +554,9 @@ const ClubPage = () => {
                                 <div>
                                     <CompName style={comp.deleted ? { opacity: 0.4, textDecoration: 'line-through' } : {}}>{comp.name}</CompName>
                                     <CompDate>{comp.date}</CompDate>
+                                    {isAdmin && !adminClubId && clubNameById(comp.clubId) && (
+                                        <span style={{ color: '#a5b4fc', fontSize: '0.7rem', marginLeft: '0.4rem', background: 'rgba(102,126,234,0.12)', padding: '0.1rem 0.4rem', borderRadius: '4px' }}>{clubNameById(comp.clubId)}</span>
+                                    )}
                                     {isFutureDate(comp.date) && <span style={{ color: '#38bdf8', fontSize: '0.65rem', marginLeft: '0.4rem', background: 'rgba(56,189,248,0.12)', padding: '0.1rem 0.35rem', borderRadius: '4px' }}>upcoming</span>}
                                     {comp.deleted && <span style={{ color: '#ff6b6b', fontSize: '0.7rem', marginLeft: '0.4rem' }}>deleted</span>}
                                     <span style={{ color: '#555', fontSize: '0.75rem', marginLeft: '0.4rem' }}>
@@ -607,7 +623,7 @@ const ClubPage = () => {
                                                 try {
                                                     await apiRequest('/coach/competitions/restore-event', {
                                                         method: 'POST',
-                                                        body: JSON.stringify({ name: comp.name, date: comp.date }),
+                                                        body: JSON.stringify({ name: comp.name, date: comp.date, club_id: comp.clubId }),
                                                     });
                                                     fetchData();
                                                 } catch {}
@@ -724,7 +740,7 @@ const ClubPage = () => {
                                         </tbody>
                                     </Table>
                                     {canEdit && (() => {
-                                        return <AddParticipantSearch comp={comp} members={clubMembers} onAdded={fetchData} />;
+                                        return <AddParticipantSearch comp={comp} members={isAdmin && comp.clubId ? clubMembers.filter(m => m.club_id === comp.clubId) : clubMembers} onAdded={fetchData} />;
                                     })()}
                                 </CompDetails>
                             )}
@@ -736,7 +752,7 @@ const ClubPage = () => {
             </Card>
 
             {showCompForm && (
-                <CompForm onClose={() => setShowCompForm(false)} onSave={() => { setShowCompForm(false); fetchData(); }} />
+                <CompForm clubs={isAdmin ? clubs : null} defaultClubId={adminClubId} onClose={() => setShowCompForm(false)} onSave={() => { setShowCompForm(false); fetchData(); }} />
             )}
 
             {confirmDeleteComp && (
@@ -753,7 +769,7 @@ const ClubPage = () => {
                                     try {
                                         await apiRequest('/coach/competitions/delete-event', {
                                             method: 'POST',
-                                            body: JSON.stringify({ name: confirmDeleteComp.name, date: confirmDeleteComp.date }),
+                                            body: JSON.stringify({ name: confirmDeleteComp.name, date: confirmDeleteComp.date, club_id: confirmDeleteComp.clubId }),
                                         });
                                         fetchData();
                                     } catch {}
@@ -816,6 +832,7 @@ const ClubPage = () => {
 };
 
 const AddParticipantSearch = ({ comp, members, onAdded }) => {
+    const { isAdmin } = useAuth();
     const [search, setSearch] = useState('');
     const [selectedIds, setSelectedIds] = useState([]);
     const [adding, setAdding] = useState(false);
@@ -837,7 +854,7 @@ const AddParticipantSearch = ({ comp, members, onAdded }) => {
         try {
             await apiRequest('/coach/competitions', {
                 method: 'POST',
-                body: JSON.stringify({ name: comp.name, date: comp.date, link: comp.link || '', student_ids: selectedIds }),
+                body: JSON.stringify({ name: comp.name, date: comp.date, link: comp.link || '', student_ids: selectedIds, ...(isAdmin ? { club_id: comp.clubId } : {}) }),
             });
             setSelectedIds([]);
             setSearch('');
@@ -855,11 +872,11 @@ const AddParticipantSearch = ({ comp, members, onAdded }) => {
         try {
             const student = await apiRequest('/coach/create-student', {
                 method: 'POST',
-                body: JSON.stringify({ name }),
+                body: JSON.stringify({ name, ...(isAdmin ? { club_id: comp.clubId } : {}) }),
             });
             await apiRequest('/coach/competitions', {
                 method: 'POST',
-                body: JSON.stringify({ name: comp.name, date: comp.date, link: comp.link || '', student_ids: [student.id] }),
+                body: JSON.stringify({ name: comp.name, date: comp.date, link: comp.link || '', student_ids: [student.id], ...(isAdmin ? { club_id: comp.clubId } : {}) }),
             });
             setSearch('');
             setSelectedIds([]);
@@ -937,7 +954,8 @@ const AddParticipantSearch = ({ comp, members, onAdded }) => {
     );
 };
 
-const CompForm = ({ onClose, onSave }) => {
+const CompForm = ({ onClose, onSave, clubs = null, defaultClubId = '' }) => {
+    const [clubId, setClubId] = useState(defaultClubId);
     const [name, setName] = useState('');
     const [startDate, setStartDate] = useState('');
     const [endDate, setEndDate] = useState('');
@@ -951,7 +969,7 @@ const CompForm = ({ onClose, onSave }) => {
         try {
             await apiRequest('/coach/competitions', {
                 method: 'POST',
-                body: JSON.stringify({ name, date: endDate ? `${startDate} - ${endDate}` : startDate, link, student_ids: [] }),
+                body: JSON.stringify({ name, date: endDate ? `${startDate} - ${endDate}` : startDate, link, student_ids: [], ...(clubs ? { club_id: Number(clubId) } : {}) }),
             });
             onSave();
         } catch {}
@@ -963,6 +981,15 @@ const CompForm = ({ onClose, onSave }) => {
             <Modal onClick={e => e.stopPropagation()}>
                 <ModalTitle>Add Competition</ModalTitle>
                 <Form onSubmit={handleSubmit}>
+                    {clubs && (
+                        <div>
+                            <Label>Club</Label>
+                            <Input as="select" value={clubId} onChange={e => setClubId(e.target.value)} required>
+                                <option value="">Choose a club...</option>
+                                {clubs.map(c => <option key={c.id} value={String(c.id)}>{clubOptionLabel(c)}</option>)}
+                            </Input>
+                        </div>
+                    )}
                     <div>
                         <Label>Competition Name</Label>
                         <Input value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Västgötaserien 1 2026" required />
@@ -1011,7 +1038,7 @@ const EditCompForm = ({ comp, onClose, onSave }) => {
         try {
             await apiRequest('/coach/competitions/update-event', {
                 method: 'PUT',
-                body: JSON.stringify({ old_name: comp.name, old_date: comp.date, name, date, link }),
+                body: JSON.stringify({ old_name: comp.name, old_date: comp.date, name, date, link, club_id: comp.clubId }),
             });
             onSave();
         } catch {}

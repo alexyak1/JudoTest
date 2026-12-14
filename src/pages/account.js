@@ -1,4 +1,4 @@
-import React, { useCallback } from 'react';
+import React, { useCallback, useState } from 'react';
 import styled from 'styled-components';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
@@ -67,6 +67,8 @@ export default function Account() {
 
     const { user, refreshUser, updateUser, isCoach, isAdmin } = useAuth();
     const [searchParams, setSearchParams] = useSearchParams();
+    // An admin belongs to no club: which club the Students and Club tabs show ('' = all).
+    const [adminClubId, setAdminClubId] = useState('');
 
     const activeTab = searchParams.get('tab') || 'profile';
     const studentId = searchParams.get('student');
@@ -135,7 +137,7 @@ export default function Account() {
             )}
 
             {activeTab === 'club' && (isCoach || isAdmin || hasClub) && (
-                <ClubPage />
+                <ClubPage adminClubId={adminClubId} onAdminClubChange={setAdminClubId} />
             )}
 
             {activeTab === 'ranking' && !isCoach && !isAdmin && hasClub && (
@@ -143,7 +145,7 @@ export default function Account() {
             )}
 
             {activeTab === 'students' && isCoach && (
-                <CoachDashboard studentId={studentId} onStudentChange={setStudentView} />
+                <CoachDashboard studentId={studentId} onStudentChange={setStudentView} adminClubId={adminClubId} onAdminClubChange={setAdminClubId} />
             )}
 
             {activeTab === 'coaches' && isCoach && (

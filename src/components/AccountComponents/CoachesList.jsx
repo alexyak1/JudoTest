@@ -170,19 +170,78 @@ const Input = styled.input`
     &::placeholder { color: #555; }
 `;
 
+const GroupBlock = styled.div`
+    & + & { margin-top: 1.8rem; }
+`;
+
+const GroupHeader = styled.div`
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    margin-bottom: 0.9rem;
+    padding-bottom: 0.5rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+`;
+
+const GroupName = styled.h4`
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.3rem 0.7rem;
+    margin: 0;
+    color: #ffffff;
+    font-family: 'Inter', sans-serif;
+    font-size: 1.05rem;
+`;
+
+const GroupCount = styled.span`
+    color: #888;
+    font-size: 0.8rem;
+    font-weight: 400;
+`;
+
+const StatusChip = styled.span`
+    padding: 0.1rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: ${p => p.$rejected ? '#ff6b6b' : '#f59e0b'};
+    background: ${p => p.$rejected ? 'rgba(255, 107, 107, 0.12)' : 'rgba(245, 158, 11, 0.12)'};
+`;
+
+const SmallAddBtn = styled(AddBtn)`
+    padding: 0.35rem 0.8rem;
+    font-size: 0.8rem;
+`;
+
 const CoachesList = () => {
     const { user, isAdmin, isCoach } = useAuth();
     const [coaches, setCoaches] = useState([]);
+    const [clubs, setClubs] = useState([]);
     const [selectedCoach, setSelectedCoach] = useState(null);
     const [loading, setLoading] = useState(true);
-    const [showCreate, setShowCreate] = useState(false);
+    // Admin only: id of the club whose "add coach" row is open.
+    const [createFor, setCreateFor] = useState(null);
     const [newName, setNewName] = useState('');
     const [creating, setCreating] = useState(false);
 
     const fetchCoaches = async () => {
         try {
-            const data = await apiRequest('/coach/club-coaches');
-            setCoaches(data);
+            if (isAdmin) {
+                // The admin sees every club's coaches; a coach sees their own club's.
+                const [coachData, clubData] = await Promise.all([
+                    apiRequest('/admin/coaches'),
+                    apiRequest('/admin/clubs'),
+                ]);
+                setCoaches(coachData);
+                setClubs(clubData);
+            } else {
+                setCoaches(await apiRequest('/coach/club-coaches'));
+            }
         } catch {
             // ignore
         }
@@ -200,16 +259,16 @@ const CoachesList = () => {
         }
     };
 
-    const createCoach = async () => {
+    const createCoach = async (clubId) => {
         if (!newName.trim()) return;
         setCreating(true);
         try {
             await apiRequest('/admin/create-coach', {
                 method: 'POST',
-                body: JSON.stringify({ name: newName.trim() }),
+                body: JSON.stringify({ name: newName.trim(), club_id: clubId }),
             });
             setNewName('');
-            setShowCreate(false);
+            setCreateFor(null);
             fetchCoaches();
         } catch {}
         setCreating(false);
@@ -217,14 +276,16 @@ const CoachesList = () => {
 
     const removeCoach = async (id) => {
         if (!window.confirm('Are you sure you want to remove this coach from the club?')) return;
+        // Move the coach to "No club" at once; put them back if the server refuses.
+        const previous = coaches;
+        setCoaches(prev => prev.map(c => c.id === id ? { ...c, club_id: null, club: null } : c));
         try {
             await apiRequest(`/admin/users/${id}/club`, {
                 method: 'PUT',
                 body: JSON.stringify({ club_id: null }),
             });
-            setCoaches(prev => prev.filter(c => c.id !== id));
         } catch {
-            // ignore
+            setCoaches(previous);
         }
     };
 
@@ -239,58 +300,104 @@ const CoachesList = () => {
 
     if (loading) return <EmptyState>Loading coaches...</EmptyState>;
 
+    const renderCoach = (coach) => (
+        <CoachCard key={coach.id} onClick={() => viewCoach(coach.id)}>
+            <CardHeader>
+                <Avatar>
+                    {coach.photo_url
+                        ? <img src={coach.photo_url.startsWith('http') ? coach.photo_url : `${API_BASE}${coach.photo_url}`} alt={coach.name} />
+                        : coach.name?.charAt(0)?.toUpperCase()
+                    }
+                </Avatar>
+                <div>
+                    <CoachName>
+                        {coach.name}
+                        <RoleBadge role={coach.role}>{coach.role}</RoleBadge>
+                    </CoachName>
+                    {coach.email && <CoachEmail>{coach.email}</CoachEmail>}
+                </div>
+            </CardHeader>
+            {isAdmin && coach.club_id && coach.id !== user?.id && (
+                <DeleteBtn onClick={(e) => { e.stopPropagation(); removeCoach(coach.id); }}>
+                    <FiTrash2 size={13} /> Remove from club
+                </DeleteBtn>
+            )}
+        </CoachCard>
+    );
+
+    if (isAdmin) {
+        const clubIds = new Set(clubs.map(c => c.id));
+        const groups = [...clubs]
+            .sort((a, b) => a.name.localeCompare(b.name))
+            .map(club => ({ club, members: coaches.filter(c => c.club_id === club.id) }));
+        // Coaches with no club, or whose club has since been deleted.
+        const unassigned = coaches.filter(c => !c.club_id || !clubIds.has(c.club_id));
+        const count = (n) => `${n} ${n === 1 ? 'coach' : 'coaches'}`;
+
+        return (
+            <Card>
+                <SectionHeader>
+                    <SectionTitle style={{ margin: 0 }}>Coaches by club</SectionTitle>
+                </SectionHeader>
+                {groups.map(({ club, members }) => (
+                    <GroupBlock key={club.id}>
+                        <GroupHeader>
+                            <GroupName>
+                                {club.name}
+                                <GroupCount>{count(members.length)}</GroupCount>
+                                {club.status && club.status !== 'approved' && (
+                                    <StatusChip $rejected={club.status === 'rejected'}>{club.status}</StatusChip>
+                                )}
+                            </GroupName>
+                            <SmallAddBtn onClick={() => { setNewName(''); setCreateFor(createFor === club.id ? null : club.id); }}>
+                                <FiPlus size={13} /> Add coach
+                            </SmallAddBtn>
+                        </GroupHeader>
+                        {createFor === club.id && (
+                            <CreateRow>
+                                <Input
+                                    autoFocus
+                                    value={newName}
+                                    onChange={e => setNewName(e.target.value)}
+                                    placeholder={`Coach name (joins ${club.name})`}
+                                    onKeyDown={e => e.key === 'Enter' && (e.preventDefault(), createCoach(club.id))}
+                                />
+                                <AddBtn onClick={() => createCoach(club.id)} disabled={creating || !newName.trim()}>
+                                    <FiUserPlus size={14} /> {creating ? 'Creating...' : 'Create'}
+                                </AddBtn>
+                            </CreateRow>
+                        )}
+                        {members.length > 0 ? (
+                            <CoachGrid>{members.map(renderCoach)}</CoachGrid>
+                        ) : (
+                            <EmptyState style={{ margin: 0 }}>No coaches in this club yet</EmptyState>
+                        )}
+                    </GroupBlock>
+                ))}
+                {unassigned.length > 0 && (
+                    <GroupBlock>
+                        <GroupHeader>
+                            <GroupName>
+                                No club
+                                <GroupCount>{count(unassigned.length)}</GroupCount>
+                            </GroupName>
+                        </GroupHeader>
+                        <CoachGrid>{unassigned.map(renderCoach)}</CoachGrid>
+                    </GroupBlock>
+                )}
+            </Card>
+        );
+    }
+
     const clubName = user?.club?.name;
 
     return (
         <Card>
             <SectionHeader>
                 <SectionTitle>Coaches{clubName ? ` in ${clubName}` : ''}</SectionTitle>
-                {isAdmin && (
-                    <AddBtn onClick={() => setShowCreate(!showCreate)}>
-                        <FiPlus size={14} /> Add Coach
-                    </AddBtn>
-                )}
             </SectionHeader>
-            {showCreate && isAdmin && (
-                <CreateRow>
-                    <Input
-                        value={newName}
-                        onChange={e => setNewName(e.target.value)}
-                        placeholder="Coach name"
-                        onKeyDown={e => e.key === 'Enter' && (e.preventDefault(), createCoach())}
-                    />
-                    <AddBtn onClick={createCoach} disabled={creating || !newName.trim()}>
-                        <FiUserPlus size={14} /> {creating ? 'Creating...' : 'Create'}
-                    </AddBtn>
-                </CreateRow>
-            )}
             {coaches.length > 0 ? (
-                <CoachGrid>
-                    {coaches.map(coach => (
-                        <CoachCard key={coach.id} onClick={() => viewCoach(coach.id)}>
-                            <CardHeader>
-                                <Avatar>
-                                    {coach.photo_url
-                                        ? <img src={coach.photo_url.startsWith('http') ? coach.photo_url : `${API_BASE}${coach.photo_url}`} alt={coach.name} />
-                                        : coach.name?.charAt(0)?.toUpperCase()
-                                    }
-                                </Avatar>
-                                <div>
-                                    <CoachName>
-                                        {coach.name}
-                                        <RoleBadge role={coach.role}>{coach.role}</RoleBadge>
-                                    </CoachName>
-                                    {coach.email && <CoachEmail>{coach.email}</CoachEmail>}
-                                </div>
-                            </CardHeader>
-                            {isAdmin && coach.id !== user?.id && (
-                                <DeleteBtn onClick={(e) => { e.stopPropagation(); removeCoach(coach.id); }}>
-                                    <FiTrash2 size={13} /> Remove from club
-                                </DeleteBtn>
-                            )}
-                        </CoachCard>
-                    ))}
-                </CoachGrid>
+                <CoachGrid>{coaches.map(renderCoach)}</CoachGrid>
             ) : (
                 <EmptyState>No coaches in this club yet</EmptyState>
             )}

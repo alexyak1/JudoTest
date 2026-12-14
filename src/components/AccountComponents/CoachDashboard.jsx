@@ -5,6 +5,7 @@ import { apiRequest } from '../../utils/api';
 import { useAuth } from '../../hooks/useAuth';
 import StudentProfile from './StudentProfile';
 import ClubSection from './ClubSection';
+import AdminClubPicker, { useAdminClubs, clubOptionLabel } from './AdminClubPicker';
 import CompetitionPhotosModal from './CompetitionPhotosModal';
 import { API_BASE } from "../../utils/apiBase";
 import { isUpcomingCompetition } from '../../utils/competitions';
@@ -381,8 +382,25 @@ const RemoveBtn = styled.button`
     &:hover { color: #ff6b6b; }
 `;
 
-const CoachDashboard = ({ studentId, onStudentChange }) => {
-    const { user, refreshUser } = useAuth();
+const GroupLabel = styled.div`
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    color: #ffffff;
+    font-family: 'Inter', sans-serif;
+    font-weight: 600;
+    font-size: 0.95rem;
+    margin: 0.4rem 0 0.7rem;
+    padding-bottom: 0.4rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+
+    span { color: #888; font-weight: 400; font-size: 0.8rem; }
+`;
+
+// An admin belongs to no club: adminClubId says which club's students to show ('' = all).
+const CoachDashboard = ({ studentId, onStudentChange, adminClubId = '', onAdminClubChange = () => {} }) => {
+    const { user, refreshUser, isAdmin } = useAuth();
+    const clubs = useAdminClubs(isAdmin);
     const [students, setStudents] = useState([]);
     const [selectedStudent, setSelectedStudent] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -404,11 +422,13 @@ const CoachDashboard = ({ studentId, onStudentChange }) => {
     const [photosModal, setPhotosModal] = useState(null);
     const [pendingPhotos, setPendingPhotos] = useState([]);
 
-    const clubApproved = user?.club_status === 'approved';
+    // An admin runs JudoQuiz rather than a club, so there is no club to wait for.
+    const clubApproved = isAdmin || user?.club_status === 'approved';
+    const clubQuery = isAdmin && adminClubId ? `?club_id=${adminClubId}` : '';
 
     const fetchPendingPhotos = async () => {
         try {
-            const data = await apiRequest('/coach/photos/pending');
+            const data = await apiRequest(`/coach/photos/pending${clubQuery}`);
             setPendingPhotos(data || []);
         } catch {
             setPendingPhotos([]);
@@ -417,7 +437,7 @@ const CoachDashboard = ({ studentId, onStudentChange }) => {
 
     useEffect(() => {
         if (clubApproved) fetchPendingPhotos();
-    }, [clubApproved]);
+    }, [clubApproved, adminClubId]);
 
     const absoluteUrl = (url) => {
         if (!url) return '';
@@ -448,7 +468,7 @@ const CoachDashboard = ({ studentId, onStudentChange }) => {
 
     const fetchStudents = async () => {
         try {
-            const data = await apiRequest('/coach/students');
+            const data = await apiRequest(`/coach/students${clubQuery}`);
             setStudents(data);
         } catch {
             // ignore
@@ -457,11 +477,11 @@ const CoachDashboard = ({ studentId, onStudentChange }) => {
     };
 
     const fetchCoaches = () => {
-        apiRequest('/coach/club-coaches').then(setClubCoaches).catch(() => {});
+        apiRequest(`/coach/club-coaches${clubQuery}`).then(setClubCoaches).catch(() => {});
     };
 
     const fetchCompetitions = () => {
-        apiRequest('/coach/competitions').then(setClubCompetitions).catch(() => {});
+        apiRequest(`/coach/competitions${clubQuery}`).then(setClubCompetitions).catch(() => {});
     };
 
     const refreshAll = () => {
@@ -470,7 +490,7 @@ const CoachDashboard = ({ studentId, onStudentChange }) => {
         fetchCompetitions();
     };
 
-    useEffect(() => { refreshAll(); }, []);
+    useEffect(() => { refreshAll(); }, [adminClubId]);
 
     // Load student from URL param on mount
     useEffect(() => {
@@ -610,7 +630,8 @@ const CoachDashboard = ({ studentId, onStudentChange }) => {
     const safeStatsPage = Math.min(statsPage, statsPageCount - 1);
     const visibleCompetitors = topCompetitors.slice(safeStatsPage * STATS_PAGE_SIZE, (safeStatsPage + 1) * STATS_PAGE_SIZE);
 
-    const clubName = user?.club?.name || 'Club';
+    const pickedClub = isAdmin ? clubs.find(c => String(c.id) === String(adminClubId)) : null;
+    const clubName = isAdmin ? (pickedClub?.name || 'All clubs') : (user?.club?.name || 'Club');
 
     // Events feed: belts + competitions filtered by date
     const eventsThreshold = (() => {
@@ -684,6 +705,7 @@ const CoachDashboard = ({ studentId, onStudentChange }) => {
 
     return (
         <>
+            {isAdmin && <AdminClubPicker clubs={clubs} value={adminClubId} onChange={onAdminClubChange} />}
             {pendingPhotos.length > 0 && (
                 <Card>
                     <SectionHeader>
@@ -946,7 +968,7 @@ const CoachDashboard = ({ studentId, onStudentChange }) => {
 
             <Card>
                 <SectionHeader>
-                    <SectionTitle>{clubName} Students</SectionTitle>
+                    <SectionTitle>{isAdmin && !adminClubId ? 'Students in all clubs' : `${clubName} Students`}</SectionTitle>
                     <AddBtn onClick={() => setShowAddStudent(true)}>
                         <FiPlus size={14} /> Add Student
                     </AddBtn>
@@ -972,9 +994,7 @@ const CoachDashboard = ({ studentId, onStudentChange }) => {
                     if (filtered.length === 0) {
                         return <EmptyState>No students match "{studentSearch}"</EmptyState>;
                     }
-                    return (
-                    <StudentGrid>
-                        {filtered.map(student => {
+                    const renderStudent = (student) => {
                             const s = getPersonStats(student);
                             return (
                                 <StudentCard key={student.id} onClick={() => viewStudent(student.id)}>
@@ -993,15 +1013,25 @@ const CoachDashboard = ({ studentId, onStudentChange }) => {
                                                 {s.medals > 0 && ` | ${s.medals} medals`}
                                             </CardSub>
                                         </div>
-                                        <RemoveBtn onClick={(e) => { e.stopPropagation(); setConfirmRemove({ id: student.id, name: student.name }); }} title="Remove student">
+                                        <RemoveBtn onClick={(e) => { e.stopPropagation(); setConfirmRemove({ id: student.id, name: student.name, clubName: student.club?.name }); }} title="Remove student">
                                             <FiTrash2 size={14} />
                                         </RemoveBtn>
                                     </CardHeader>
                                 </StudentCard>
                             );
-                        })}
-                    </StudentGrid>
-                    );
+                    };
+                    if (isAdmin && !adminClubId) {
+                        const byClub = {};
+                        filtered.forEach(st => { const k = st.club?.name || 'No club'; (byClub[k] = byClub[k] || []).push(st); });
+                        const names = Object.keys(byClub).sort((a, b) => a === 'No club' ? 1 : b === 'No club' ? -1 : a.localeCompare(b));
+                        return names.map(n => (
+                            <div key={n} style={{ marginBottom: '1.4rem' }}>
+                                <GroupLabel>{n}<span>{byClub[n].length}</span></GroupLabel>
+                                <StudentGrid>{byClub[n].map(renderStudent)}</StudentGrid>
+                            </div>
+                        ));
+                    }
+                    return <StudentGrid>{filtered.map(renderStudent)}</StudentGrid>;
                 })() : (
                     <EmptyState>No students assigned yet</EmptyState>
                 )}
@@ -1009,6 +1039,8 @@ const CoachDashboard = ({ studentId, onStudentChange }) => {
 
             {showAddStudent && (
                 <AddStudentModal
+                    clubs={isAdmin ? clubs : null}
+                    defaultClubId={adminClubId}
                     onClose={() => setShowAddStudent(false)}
                     onAdded={() => { setShowAddStudent(false); refreshAll(); }}
                 />
@@ -1019,7 +1051,7 @@ const CoachDashboard = ({ studentId, onStudentChange }) => {
                     <Modal onClick={e => e.stopPropagation()} style={{ maxWidth: '380px', textAlign: 'center' }}>
                         <ModalTitle>Remove Student</ModalTitle>
                         <p style={{ color: '#ff6b6b', margin: '0 0 1.5rem' }}>
-                            Are you sure you want to remove <strong style={{ color: '#fff' }}>{confirmRemove.name}</strong> from {user?.club?.name || 'the club'}?
+                            Are you sure you want to remove <strong style={{ color: '#fff' }}>{confirmRemove.name}</strong> from {confirmRemove.clubName || user?.club?.name || 'the club'}?
                         </p>
                         <ButtonRow>
                             <CancelBtn type="button" onClick={() => setConfirmRemove(null)}>Cancel</CancelBtn>
@@ -1224,8 +1256,11 @@ const CreateStudentRow = styled.div`
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 `;
 
-const AddStudentModal = ({ onClose, onAdded }) => {
+const AddStudentModal = ({ onClose, onAdded, clubs = null, defaultClubId = '' }) => {
     const { user } = useAuth();
+    // clubs is only given for an admin, who belongs to no club and so has to say
+    // which club a new student goes into.
+    const [clubId, setClubId] = useState(defaultClubId);
     const [available, setAvailable] = useState([]);
     const [loadingStudents, setLoadingStudents] = useState(true);
     const [adding, setAdding] = useState(null);
@@ -1233,9 +1268,12 @@ const AddStudentModal = ({ onClose, onAdded }) => {
     const [creating, setCreating] = useState(false);
 
     useEffect(() => {
+        if (clubs) { setLoadingStudents(false); return; }
         apiRequest('/coach/available-students')
             .then(data => { setAvailable(data); setLoadingStudents(false); })
             .catch(() => setLoadingStudents(false));
+        // Loads once when the modal opens; the clubs prop doesn't change while it is open.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     const addStudent = async (studentId) => {
@@ -1259,7 +1297,7 @@ const AddStudentModal = ({ onClose, onAdded }) => {
         try {
             await apiRequest('/coach/create-student', {
                 method: 'POST',
-                body: JSON.stringify({ name: newName.trim() }),
+                body: JSON.stringify({ name: newName.trim(), ...(clubs ? { club_id: Number(clubId) } : {}) }),
             });
             setNewName('');
             onAdded();
@@ -1283,22 +1321,34 @@ const AddStudentModal = ({ onClose, onAdded }) => {
                         onKeyDown={e => e.key === 'Enter' && (e.preventDefault(), createStudent())}
                         style={{ flex: 1 }}
                     />
-                    <AddBtn onClick={createStudent} disabled={creating || !newName.trim()} style={{ whiteSpace: 'nowrap' }}>
+                    <AddBtn onClick={createStudent} disabled={creating || !newName.trim() || (clubs && !clubId)} style={{ whiteSpace: 'nowrap' }}>
                         <FiUserPlus size={14} /> {creating ? 'Creating...' : 'Create'}
                     </AddBtn>
                 </CreateStudentRow>
 
-                {user?.club && (
+                {clubs ? (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.8rem', paddingLeft: '0.2rem', flexWrap: 'wrap' }}>
+                        <Label style={{ margin: 0, fontSize: '0.8rem' }}>Club:</Label>
+                        <select
+                            value={clubId}
+                            onChange={e => setClubId(e.target.value)}
+                            style={{ background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.15)', borderRadius: '8px', padding: '0.4rem 0.6rem', color: '#fff', fontSize: '0.85rem', maxWidth: '100%' }}
+                        >
+                            <option value="" style={{ color: '#000' }}>Choose a club...</option>
+                            {clubs.map(c => <option key={c.id} value={String(c.id)} style={{ color: '#000' }}>{clubOptionLabel(c)}</option>)}
+                        </select>
+                    </div>
+                ) : user?.club && (
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.8rem', paddingLeft: '0.2rem' }}>
                         <Label style={{ margin: 0, fontSize: '0.8rem' }}>Club:</Label>
                         <span style={{ color: '#667eea', fontSize: '0.85rem', fontWeight: 500 }}>{user.club.name}</span>
                     </div>
                 )}
 
-                <div style={{ borderTop: '1px solid rgba(255,255,255,0.08)', margin: '0.8rem 0' }} />
+                {!clubs && <div style={{ borderTop: '1px solid rgba(255,255,255,0.08)', margin: '0.8rem 0' }} />}
 
-                <Label>Or add existing student</Label>
-                {loadingStudents ? (
+                {!clubs && <Label>Or add existing student</Label>}
+                {clubs ? null : loadingStudents ? (
                     <EmptyState>Loading...</EmptyState>
                 ) : available.length > 0 ? (
                     <StudentCheckList style={{ maxHeight: '300px' }}>

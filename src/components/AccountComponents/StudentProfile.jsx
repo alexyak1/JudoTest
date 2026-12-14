@@ -295,7 +295,8 @@ const StudentProfile = ({ user, isOwnProfile, canEdit, onUpdate, onUpdateUser })
     // API prefix: own profile uses /user/, coach uses /coach/students/{id}/
     const apiPrefix = isOwnProfile ? '/user' : `/coach/students/${user.id}`;
 
-    const showClubPicker = isOwnProfile && !displayUser.club_id;
+    // An admin runs JudoQuiz and belongs to no club, so there is nothing to join.
+    const showClubPicker = isOwnProfile && !displayUser.club_id && displayUser.role !== 'admin';
 
     useEffect(() => {
         if (showClubPicker) {
